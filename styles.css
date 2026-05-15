@@ -1,0 +1,193 @@
+/* French Pronunciation Helper - Tooltip Styles */
+
+#french-pronunciation-tooltip {
+  position: fixed;
+  z-index: 2147483647;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  padding: 16px;
+  min-width: 220px;
+  max-width: 320px;
+  box-shadow: 
+    0 20px 60px rgba(0, 0, 0, 0.4),
+    0 0 40px rgba(66, 135, 245, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  opacity: 0;
+  transform: translateY(10px) scale(0.95);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+  backdrop-filter: blur(10px);
+}
+
+#french-pronunciation-tooltip.fph-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  pointer-events: auto;
+}
+
+/* Header */
+.fph-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+.fph-word {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.5px;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+}
+
+.fph-close {
+  background: rgba(255, 255, 255, 0.1);
+  border: none;
+  color: rgba(255, 255, 255, 0.6);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+
+.fph-close:hover {
+  background: rgba(255, 107, 107, 0.3);
+  color: #ff6b6b;
+}
+
+/* Phonetic */
+.fph-phonetic {
+  font-size: 15px;
+  color: #a8d5ff;
+  font-style: italic;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+/* Translation */
+.fph-translation {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.75);
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+
+/* Controls */
+.fph-controls {
+  display: none;
+  gap: 8px;
+}
+
+.fph-play-btn,
+.fph-slow-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.2s ease;
+  flex: 1;
+}
+
+.fph-play-btn {
+  background: linear-gradient(135deg, #4287f5 0%, #2563eb 100%);
+  color: white;
+  box-shadow: 0 4px 15px rgba(66, 135, 245, 0.4);
+}
+
+.fph-play-btn:hover {
+  background: linear-gradient(135deg, #5a9dff 0%, #3b7cf7 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(66, 135, 245, 0.5);
+}
+
+.fph-slow-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.fph-slow-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.fph-play-btn:active,
+.fph-slow-btn:active {
+  transform: translateY(0);
+}
+
+/* Speaking animation */
+.fph-speaking {
+  animation: fph-pulse 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes fph-pulse {
+  from {
+    box-shadow: 0 4px 15px rgba(66, 135, 245, 0.4);
+  }
+  to {
+    box-shadow: 0 4px 25px rgba(66, 135, 245, 0.7), 0 0 30px rgba(66, 135, 245, 0.3);
+  }
+}
+
+/* Loading */
+.fph-loading {
+  display: none;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.5);
+  text-align: center;
+  padding: 8px 0;
+}
+
+.fph-loading::after {
+  content: '';
+  animation: fph-dots 1.5s infinite;
+}
+
+@keyframes fph-dots {
+  0%, 20% { content: '.'; }
+  40% { content: '..'; }
+  60%, 100% { content: '...'; }
+}
+
+/* Error */
+.fph-error {
+  display: none;
+  font-size: 13px;
+  color: #ff6b6b;
+  text-align: center;
+  padding: 8px 0;
+}
+
+/* French flag accent */
+#french-pronunciation-tooltip::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #0055a4 33.33%, #ffffff 33.33%, #ffffff 66.66%, #ef4135 66.66%);
+  border-radius: 12px 12px 0 0;
+}
+
+/* Button icons */
+.fph-play-btn svg,
+.fph-slow-btn svg {
+  flex-shrink: 0;
+}

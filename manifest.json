@@ -1,0 +1,50 @@
+{
+    "manifest_version": 3,
+    "name": "French Pronunciation Helper",
+    "version": "1.0.0",
+    "description": "Highlight any French word to hear its pronunciation instantly",
+    "permissions": [
+        "activeTab",
+        "storage",
+        "offscreen"
+    ],
+    "host_permissions": [
+        "https://translate.google.com/*",
+        "https://translate.googleapis.com/*"
+    ],
+    "background": {
+        "service_worker": "background.js"
+    },
+    "icons": {
+        "16": "icons/icon16.png",
+        "48": "icons/icon48.png",
+        "128": "icons/icon128.png"
+    },
+    "content_scripts": [
+        {
+            "matches": [
+                "<all_urls>"
+            ],
+            "js": [
+                "content.js"
+            ]
+        }
+    ],
+    "action": {
+        "default_popup": "popup.html",
+        "default_icon": {
+            "16": "icons/icon16.png",
+            "48": "icons/icon48.png",
+            "128": "icons/icon128.png"
+        }
+    },
+    "commands": {
+        "toggle-extension": {
+            "suggested_key": {
+                "default": "Ctrl+Shift+F",
+                "mac": "Command+Shift+F"
+            },
+            "description": "Toggle French Pronunciation Helper on/off"
+        }
+    }
+}
