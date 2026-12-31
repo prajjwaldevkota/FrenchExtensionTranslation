@@ -17,10 +17,63 @@
         if (changes.autoPlay) autoPlay = changes.autoPlay.newValue;
     });
 
+    function resetButtons() {
+        const playBtn = document.getElementById('fph-play');
+        const slowBtn = document.getElementById('fph-slow');
+        if (playBtn) {
+            playBtn.textContent = '▶ Play';
+            playBtn.style.background = '#4287f5';
+            playBtn.style.animation = '';
+        }
+        if (slowBtn) {
+            slowBtn.textContent = '🐢 Slow';
+            slowBtn.style.background = '#2a2a3e';
+            slowBtn.style.animation = '';
+        }
+    }
+
+    chrome.runtime.onMessage.addListener((request) => {
+        if (request.action === 'audioPlaybackEnded') {
+            resetButtons();
+        }
+    });
+
+    function escapeHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function speakWithWebSpeech(text, slow) {
+        if (!('speechSynthesis' in window)) {
+            resetButtons();
+            return;
+        }
+        try {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'fr-FR';
+            utterance.rate = slow ? 0.65 : 0.95;
+            const voices = window.speechSynthesis.getVoices();
+            const frVoice = voices.find(v => v.lang.toLowerCase().startsWith('fr'));
+            if (frVoice) utterance.voice = frVoice;
+            utterance.onend = () => resetButtons();
+            utterance.onerror = () => resetButtons();
+            window.speechSynthesis.speak(utterance);
+        } catch (e) {
+            console.log('Web Speech fallback error:', e.message);
+            resetButtons();
+        }
+    }
+
     async function speak(text, slow) {
         try {
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+
             if (!chrome.runtime?.id) {
-                console.log('Extension context invalid - refresh the page');
+                speakWithWebSpeech(text, slow);
                 return;
             }
 
@@ -28,10 +81,9 @@
             try {
                 await chrome.runtime.sendMessage({ action: 'stopAudio' });
             } catch (e) {
-                // Extension context may be invalid, but try to continue
+                // Ignore
             }
 
-            // Brief delay to ensure stop completes before playing new audio
             await new Promise(r => setTimeout(r, 50));
 
             // Show playing state on buttons
@@ -47,38 +99,81 @@
                 slowBtn.style.animation = slow ? 'fph-pulse 1.5s infinite' : '';
             }
 
-            // Request TTS - audio playback happens in offscreen document (bypasses CSP)
+            // Request TTS - audio playback happens in offscreen document
             const response = await chrome.runtime.sendMessage({
                 action: 'getTTS',
                 text: text,
                 slow: slow
             });
 
-            if (response?.error) {
-                console.log('TTS returned error:', response.error);
+            if (!response || response.error || response.success === false) {
+                console.log('TTS fallback to Web Speech:', response?.error);
+                speakWithWebSpeech(text, slow);
+                return;
             }
 
-            // Reset button state after a delay (audio typically finishes)
-            setTimeout(() => {
-                if (playBtn) {
-                    playBtn.textContent = '▶ Play';
-                    playBtn.style.background = '#4287f5';
-                    playBtn.style.animation = '';
-                }
-                if (slowBtn) {
-                    slowBtn.textContent = '🐢 Slow';
-                    slowBtn.style.animation = '';
-                }
-            }, 3000);
+            // Safety timeout: reset button state if audio finishes without event
+            setTimeout(resetButtons, 5000);
 
         } catch (e) {
-            console.log('TTS error:', e.message);
+            console.log('TTS fallback to Web Speech:', e.message);
+            speakWithWebSpeech(text, slow);
         }
     }
 
     function hideTooltip() {
         if (tooltip) tooltip.style.display = 'none';
+        if ('speechSynthesis' in window) window.speechSynthesis.cancel();
         chrome.runtime.sendMessage({ action: 'stopAudio' }).catch(() => { });
+    }
+
+    function renderTooltipBreakdown(container, text) {
+        if (!container) return;
+        if (!window.FrenchPronunciation || !text) {
+            container.style.display = 'none';
+            container.innerHTML = '';
+            return;
+        }
+        const analysis = window.FrenchPronunciation.analyze(text);
+        if (!analysis.words.length) {
+            container.style.display = 'none';
+            container.innerHTML = '';
+            return;
+        }
+
+        const wordsHtml = analysis.words.map(w => {
+            const sylsHtml = w.syllables.map((s, idx) => {
+                const cls = s.stressed ? 'fph-syl fph-syl-stressed' : 'fph-syl';
+                const dot = idx < w.syllables.length - 1 ? '<span class="fph-dot">·</span>' : '';
+                return `<span class="${cls}">${escapeHtml(s.text)}</span>${dot}`;
+            }).join('');
+            return `<span class="fph-pron-word" data-word="${escapeHtml(w.word)}" title="Click to hear '${escapeHtml(w.word)}'">${sylsHtml}</span>`;
+        }).join('');
+
+        const suffix = analysis.truncated ? '<span class="fph-dot">…</span>' : '';
+        const tipsHtml = analysis.tips.length
+            ? `<div class="fph-tips">${analysis.tips.map(t =>
+                `<div class="fph-tip">💡 <strong>${escapeHtml(t.label)}:</strong> ${escapeHtml(t.text)}</div>`
+            ).join('')}</div>`
+            : '';
+
+        container.innerHTML = `
+            <div class="fph-pron-header">
+                <span>SOUNDS LIKE</span>
+                <span>bold = stressed</span>
+            </div>
+            <div class="fph-pron-syllables">${wordsHtml}${suffix}</div>
+            ${tipsHtml}
+        `;
+        container.style.display = 'block';
+
+        container.querySelectorAll('.fph-pron-word').forEach(el => {
+            el.onclick = (ev) => {
+                ev.stopPropagation();
+                const w = el.dataset.word;
+                if (w) speak(w, false);
+            };
+        });
     }
 
     function showTooltip(x, y, text) {
@@ -116,6 +211,74 @@
                 #french-helper-tooltip .fph-bar:nth-child(2) { animation-delay: 0.15s; }
                 #french-helper-tooltip .fph-bar:nth-child(3) { animation-delay: 0.3s; }
                 #french-helper-tooltip .fph-bar:nth-child(4) { animation-delay: 0.45s; }
+                #french-helper-tooltip #fph-breakdown {
+                    background: rgba(15, 23, 42, 0.72);
+                    border: 1px solid rgba(56, 189, 248, 0.25);
+                    border-radius: 10px;
+                    padding: 9px 11px;
+                    margin: 6px 0 12px 0;
+                }
+                #french-helper-tooltip .fph-pron-header {
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: 9px;
+                    letter-spacing: 0.08em;
+                    color: #94a3b8;
+                    margin-bottom: 5px;
+                }
+                #french-helper-tooltip .fph-pron-syllables {
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: baseline;
+                    gap: 5px 11px;
+                    font-size: 16px;
+                    line-height: 1.45;
+                }
+                #french-helper-tooltip .fph-pron-word {
+                    display: inline-flex;
+                    align-items: baseline;
+                    gap: 3px;
+                    cursor: pointer;
+                    padding: 1px 4px;
+                    margin: -1px -4px;
+                    border-radius: 5px;
+                    transition: background 0.15s;
+                }
+                #french-helper-tooltip .fph-pron-word:hover {
+                    background: rgba(56, 189, 248, 0.16);
+                }
+                #french-helper-tooltip .fph-syl {
+                    color: #cbd5e1;
+                    font-weight: 400;
+                }
+                #french-helper-tooltip .fph-syl-stressed {
+                    color: #38bdf8;
+                    font-weight: 700;
+                    border-bottom: 2px solid rgba(56, 189, 248, 0.55);
+                    padding-bottom: 1px;
+                }
+                #french-helper-tooltip .fph-dot {
+                    color: #64748b;
+                    font-weight: 700;
+                    user-select: none;
+                }
+                #french-helper-tooltip .fph-tips {
+                    margin-top: 7px;
+                    padding-top: 7px;
+                    border-top: 1px solid rgba(255, 255, 255, 0.08);
+                    display: flex;
+                    flex-direction: column;
+                    gap: 3px;
+                }
+                #french-helper-tooltip .fph-tip {
+                    font-size: 11px;
+                    color: #94a3b8;
+                    line-height: 1.35;
+                }
+                #french-helper-tooltip .fph-tip strong {
+                    color: #e2e8f0;
+                    font-weight: 600;
+                }
             `;
             document.head.appendChild(styleEl);
 
@@ -136,7 +299,8 @@
             tooltip.innerHTML = `
         <div style="height:4px;background:linear-gradient(90deg,#0055a4 33%,#fff 33%,#fff 66%,#ef4135 66%);border-radius:10px 10px 0 0;position:absolute;top:0;left:0;right:0;"></div>
         <button id="fph-close" style="position:absolute;top:8px;right:12px;background:none;border:none;color:#888;font-size:22px;cursor:pointer;">×</button>
-        <div id="fph-word" style="color:#ffffff;font-size:20px;font-weight:700;margin:8px 0 10px 0;line-height:1.4;word-break:break-word;"></div>
+        <div id="fph-word" style="color:#ffffff;font-size:20px;font-weight:700;margin:8px 24px 6px 0;line-height:1.35;word-break:break-word;"></div>
+        <div id="fph-breakdown" style="display:none;"></div>
         <div id="fph-trans" style="color:#99bbdd;font-size:15px;margin-bottom:14px;min-height:22px;"></div>
         <div style="display:flex;gap:10px;">
           <button id="fph-play" style="flex:1;padding:12px;border:none;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;background:#4287f5;color:#fff;transition:all 0.2s;">▶ Play</button>
@@ -147,16 +311,26 @@
             document.body.appendChild(tooltip);
 
             document.getElementById('fph-close').onclick = hideTooltip;
-            document.getElementById('fph-play').onclick = () => speak(document.getElementById('fph-word').textContent, false);
+            document.getElementById('fph-play').onclick = () => {
+                const playBtn = document.getElementById('fph-play');
+                if (playBtn && playBtn.textContent.includes('Playing')) {
+                    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+                    chrome.runtime.sendMessage({ action: 'stopAudio' }).catch(() => { });
+                    resetButtons();
+                } else {
+                    speak(document.getElementById('fph-word').textContent, false);
+                }
+            };
             document.getElementById('fph-slow').onclick = () => speak(document.getElementById('fph-word').textContent, true);
         }
 
         document.getElementById('fph-word').textContent = text;
+        renderTooltipBreakdown(document.getElementById('fph-breakdown'), text);
         document.getElementById('fph-trans').textContent = '...';
 
         // Smart positioning — avoid clipping off screen edges
         const tooltipWidth = 380;
-        const tooltipHeight = 180;
+        const tooltipHeight = 250;
         const margin = 12;
         const vw = window.innerWidth;
         const vh = window.innerHeight;
@@ -177,21 +351,23 @@
         tooltip.style.left = posX + 'px';
         tooltip.style.top = posY + 'px';
 
-        fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=fr&tl=en&dt=t&q=${encodeURIComponent(text)}`)
-            .then(r => r.json())
-            .then(d => {
-                const t = d[0]?.map(s => s[0]).join('');
-                const translation = t && t.toLowerCase() !== text.toLowerCase() ? t : '';
-                document.getElementById('fph-trans').textContent = translation ? '→ ' + translation : '';
+        chrome.runtime.sendMessage({
+            action: 'translate',
+            text: text,
+            srcLang: 'fr',
+            tgtLang: 'en'
+        }).then(result => {
+            const t = result?.translated;
+            const translation = t && t.toLowerCase() !== text.toLowerCase() ? t : '';
+            document.getElementById('fph-trans').textContent = translation ? '→ ' + translation : '';
 
-                // Save to history
-                chrome.runtime.sendMessage({
-                    action: 'saveWord',
-                    word: text,
-                    translation: translation
-                }).catch(() => { });
-            })
-            .catch(() => { });
+            // Save to history
+            chrome.runtime.sendMessage({
+                action: 'saveWord',
+                word: text,
+                translation: translation
+            }).catch(() => { });
+        }).catch(() => { });
 
         // Auto-play if enabled
         if (autoPlay) {
@@ -263,7 +439,7 @@
         debounceTimer = setTimeout(() => {
             const t = window.getSelection().toString().trim();
             if (t && detectFrench(t)) showTooltip(e.clientX, e.clientY, t);
-        }, 300);
+        }, 600);
     });
 
     document.addEventListener('mousedown', e => {

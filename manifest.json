@@ -9,8 +9,10 @@
         "offscreen"
     ],
     "host_permissions": [
+        "https://clients5.google.com/*",
         "https://translate.google.com/*",
-        "https://translate.googleapis.com/*"
+        "https://translate.googleapis.com/*",
+        "https://api.mymemory.translated.net/*"
     ],
     "background": {
         "service_worker": "background.js"
@@ -26,6 +28,7 @@
                 "<all_urls>"
             ],
             "js": [
+                "pronunciation.js",
                 "content.js"
             ]
         }

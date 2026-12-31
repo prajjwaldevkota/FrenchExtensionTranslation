@@ -2,58 +2,70 @@
 let audio = null;
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    // Use dedicated action names so only the offscreen doc responds to these
     if (request.action === 'playAudioInOffscreen') {
         playAudio(request.dataUrl);
         sendResponse({ success: true });
+        return false;
     } else if (request.action === 'stopAudioInOffscreen') {
         stopAudio();
         sendResponse({ success: true });
+        return false;
     }
-    return true;
+    return false;
 });
+
+function notifyEnded() {
+    chrome.runtime.sendMessage({ action: 'audioPlaybackEnded' }).catch(() => { });
+}
 
 function playAudio(dataUrl) {
     stopAudio();
+
+    if (!dataUrl) {
+        notifyEnded();
+        return;
+    }
 
     try {
         audio = new Audio(dataUrl);
         audio.volume = 1;
 
-        // Use both 'canplaythrough' and 'canplay' as fallback — some browsers
-        // skip 'canplaythrough' for data URLs or small files
         let started = false;
 
         const tryPlay = () => {
             if (started) return;
             started = true;
-            audio.play().catch(e => console.log('Play error:', e));
+            audio.play().catch(e => {
+                console.log('Audio play error:', e);
+                notifyEnded();
+            });
         };
 
         audio.oncanplaythrough = tryPlay;
         audio.oncanplay = tryPlay;
 
-        // Safety net: if neither event fires within 500ms, force play
         setTimeout(() => {
             if (!started && audio && audio.readyState >= 2) {
-                console.log('Fallback: forcing play after timeout');
                 tryPlay();
             }
-        }, 500);
+        }, 300);
 
         audio.onerror = (e) => {
-            console.log('Audio error:', e.type, audio?.error?.message);
-            audio = null;
+            console.log('Audio playback error:', e.type, audio?.error?.message);
+            stopAudio();
+            notifyEnded();
         };
 
         audio.onended = () => {
-            audio = null;
+            stopAudio();
+            notifyEnded();
         };
 
         audio.load();
     } catch (e) {
         console.log('Audio creation error:', e);
-        audio = null;
+        stopAudio();
+        notifyEnded();
     }
 }
 
@@ -61,9 +73,10 @@ function stopAudio() {
     if (audio) {
         try {
             audio.pause();
-            audio.src = '';
+            audio.removeAttribute('src');
+            audio.load();
         } catch (e) {
-            // ignore cleanup errors
+            // ignore cleanup
         }
         audio = null;
     }
